@@ -4,9 +4,9 @@ import { getAccessibleOrder } from "@/lib/order-access";
 import { getPaymentAmounts, getQuoteTotalMinor } from "@/lib/order-pricing";
 import { prisma } from "@/lib/prisma";
 import { canAccessAdmin } from "@/lib/permissions";
+import { deletePrivateFile, savePrivateFile } from "@/lib/private-files";
 import { PaymentProofStatus, QuoteStatus, WorkflowPaymentAction, WorkflowPaymentKind } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 
@@ -151,9 +151,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
   const storageKey = `${randomUUID()}.${proofType.extension}`;
   const fileName = path.basename(file.name).replace(/[^\w.-]/g, "_").slice(0, 150) || `payment-receipt.${proofType.extension}`;
-  const storageDirectory = path.join(process.cwd(), "storage", "payment-proofs");
-  await mkdir(storageDirectory, { recursive: true });
-  await writeFile(path.join(storageDirectory, storageKey), bytes, { flag: "wx" });
+  await savePrivateFile("payment-proofs", storageKey, bytes, file.type);
 
   try {
     const payment = await prisma.$transaction(async (transaction) => {
@@ -187,7 +185,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     return NextResponse.json({ payment: paymentView(payment) }, { status: 201 });
   } catch (error) {
     try {
-      await unlink(path.join(storageDirectory, storageKey));
+      await deletePrivateFile("payment-proofs", storageKey);
     } catch (cleanupError) {
       console.error("Failed to remove an unreferenced payment receipt.", cleanupError);
     }

@@ -3,8 +3,8 @@ import { canViewConversation } from "@/lib/conversation-access";
 import { canAccessAdmin } from "@/lib/permissions";
 import { notifyUser } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { deletePrivateFile, savePrivateFile } from "@/lib/private-files";
 import { MockupStatus } from "@prisma/client";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
@@ -59,11 +59,8 @@ export async function POST(request: Request, { params }: RouteContext) {
   }
 
   const storageKey = `${randomUUID()}.${type.extension}`;
-  const storageDirectory = path.join(process.cwd(), "storage", "mockups");
-  const storagePath = path.join(storageDirectory, storageKey);
   const fileName = path.basename(file.name).replace(/[^\w.-]/g, "_").slice(0, 150) || `mockup.${type.extension}`;
-  await mkdir(storageDirectory, { recursive: true });
-  await writeFile(storagePath, bytes, { flag: "wx" });
+  await savePrivateFile("mockups", storageKey, bytes, file.type);
 
   try {
     const mockup = await prisma.$transaction(async (transaction) => {
@@ -115,7 +112,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       },
     }, { status: 201 });
   } catch (error) {
-    await unlink(storagePath);
+    await deletePrivateFile("mockups", storageKey);
     throw error;
   }
 }

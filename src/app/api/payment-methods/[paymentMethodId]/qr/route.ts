@@ -1,9 +1,8 @@
 import { auth } from "@/auth";
 import { canAccessAdmin } from "@/lib/permissions";
+import { readPrivateFile } from "@/lib/private-files";
 import { prisma } from "@/lib/prisma";
 import { RoleName } from "@prisma/client";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -26,7 +25,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Payment QR image not found." }, { status: 404 });
   }
 
-  const file = await readFile(path.join(process.cwd(), "storage", "payment-methods", method.qrStorageKey));
+  const file = await readPrivateFile("payment-methods", method.qrStorageKey);
+  if (!file) return NextResponse.json({ error: "Payment QR image is missing." }, { status: 404 });
   return new NextResponse(file, {
     headers: {
       "Content-Type": method.qrMimeType,

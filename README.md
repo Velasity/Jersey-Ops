@@ -1,6 +1,6 @@
 # Jersey Ops
 
-A self-hosted custom jersey order and production management platform built with Next.js, React, Tailwind CSS, Prisma, SQLite, and Auth.js.
+A custom jersey order and production management platform built with Next.js, React, Tailwind CSS, Prisma, PostgreSQL, and Auth.js.
 
 The customer, staff, and admin portals include a light/dark theme selector. The choice is saved in browser storage and follows the operating-system preference until changed.
 
@@ -28,12 +28,12 @@ The customer, staff, and admin portals include a light/dark theme selector. The 
 1. Install Node.js LTS, npm, Git, and VS Code.
 2. Open this folder in VS Code.
 3. Copy `.env.example` to `.env`.
-4. Set `AUTH_SECRET` to a long random value.
+4. Set `DATABASE_URL` to a pooled PostgreSQL connection string, `DIRECT_URL` to a direct connection string, and `AUTH_SECRET` to a long random value.
 5. Install dependencies:
    ```powershell
    npm install
    ```
-6. Generate the Prisma client and create the SQLite database:
+6. Generate the Prisma client and apply the database migrations:
    ```powershell
    npx prisma generate
    npx prisma migrate dev
@@ -63,7 +63,7 @@ Public registration creates `CUSTOMER` accounts. `SUPER_ADMIN` and `ADMIN` accou
 
 ## Phase 1 status
 
-Phase 1 includes project initialization, Prisma/SQLite configuration, role definitions, secure password registration, Auth.js credentials sessions, role-aware route protection, an administrator bootstrap seed, and responsive customer/admin/staff dashboard foundations.
+Phase 1 includes project initialization, Prisma/PostgreSQL configuration, role definitions, secure password registration, Auth.js credentials sessions, role-aware route protection, an administrator bootstrap seed, and responsive customer/admin/staff dashboard foundations.
 
 ## Orders, quotes, and rosters
 
@@ -75,7 +75,7 @@ Phase 1 includes project initialization, Prisma/SQLite configuration, role defin
 ## Payment proof and fulfillment
 
 - Customers submit a receipt (PNG, JPEG, or PDF, up to 8 MB) for the quote-derived 50% deposit and remaining balance. An admin reviews each receipt; approval is recorded in the workflow payment audit trail.
-- Receipt files are stored under the private, git-ignored `storage/payment-proofs` directory and served only to the order's customer and administrators.
+- Receipt files are stored locally under the private, git-ignored `storage/payment-proofs` directory during development. Vercel deployments use a private Vercel Blob store and serve files only to the order's customer and administrators.
 - Customers can request pickup or delivery and provide a delivery address and preferred date. Admins schedule and update fulfillment status; the balance must be verified before scheduling or delivery/pickup proceeds.
 
 ## Production assignments and notifications
@@ -88,7 +88,7 @@ Phase 1 includes project initialization, Prisma/SQLite configuration, role defin
 
 - Customers open `/customer/messages` to describe their team jersey and communicate with the design team.
 - Administrators review conversations at `/admin/messages`, reply, and upload PNG, JPEG, or PDF mockups (12 MB maximum).
-- Mockup files are stored under the private, git-ignored `storage/mockups` directory and downloaded only through an authenticated, ownership-checked endpoint.
+- Mockup files are stored locally under the private, git-ignored `storage/mockups` directory during development. Vercel deployments use private Blob storage and an authenticated, ownership-checked endpoint.
 - Customers can approve a mockup or request changes. An approved mockup is locked; revisions require the customer to request changes first.
 - The conversation refreshes every five seconds while open.
 
@@ -112,3 +112,21 @@ Phase 1 includes project initialization, Prisma/SQLite configuration, role defin
 npm run lint
 npm run build
 ```
+
+## Vercel demo deployment
+
+The production database is PostgreSQL. Vercel builds run `prisma migrate deploy` before building the app. Existing local SQLite data is not automatically transferred; create a fresh database for the demo and use synthetic data only.
+
+1. Import this GitHub repository into Vercel.
+2. Create a Neon database on its Free plan and connect the project. Set `DATABASE_URL` to Neon’s pooled connection string and `DIRECT_URL` to its direct connection string. Confirm the Neon project is on the Free plan; it does not require a credit card.
+3. Create a **private** Vercel Blob store and connect it to the project’s Production and Preview environments. Vercel manages the Blob credentials through OIDC. Hobby Blob usage is free within its included limits; if the limits are exceeded, Blob access is paused until the next usage period rather than billed.
+4. Add these Vercel environment variables:
+   - `AUTH_SECRET`: generate a strong random secret (for example, `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
+   - `AUTH_TRUST_HOST`: `true`.
+   - `DEMO_MODE`: `true` to display the synthetic-data notice and disable data-changing requests.
+   - `DATABASE_URL` and `DIRECT_URL`: the Neon pooled and direct connection strings.
+   - `ADMIN_BOOTSTRAP_NAME`, `ADMIN_BOOTSTRAP_EMAIL`, and `ADMIN_BOOTSTRAP_PASSWORD`: one-time super-admin bootstrap credentials. Keep these out of the repository.
+5. After setting the bootstrap variables, run `npx vercel env run -e production -- npm run prisma:seed` from the linked project directory to initialize departments, settings, and the super-admin account. The seed also creates a synthetic sample-customer account (`sample.customer@jerseyops.local` / `SampleCustomer2026!`); do not use that account for real customer data.
+6. Redeploy after environment changes. Confirm the production deployment is using the intended Neon region and the private Blob store.
+
+This deployment is for a synthetic-data demo only. Keep `DEMO_MODE=true`. Privacy/terms, verified email, retention/deletion, and access-request workflows have not been implemented; do not enter real customer information or payment receipts.

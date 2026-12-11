@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum RoleName {
@@ -106,8 +107,8 @@ model User {
   updatedProductionStages ProductionStage[]      @relation("ProductionStageUpdater")
   workflowUpdates         ProductionUpdate[]
   workflowPayments        WorkflowPaymentEvent[]
-  orders                  Order[]                 @relation("OrderCustomer")
-  createdQuotes           Quote[]                 @relation("QuoteCreator")
+  orders                  Order[]                @relation("OrderCustomer")
+  createdQuotes           Quote[]                @relation("QuoteCreator")
   submittedPayments       PaymentSubmission[]    @relation("PaymentProofSubmitter")
   reviewedPayments        PaymentSubmission[]    @relation("PaymentProofReviewer")
   assignedStages          ProductionStage[]      @relation("ProductionStageAssignee")
@@ -181,43 +182,43 @@ model WorkflowPaymentEvent {
 }
 
 model Order {
-  id                    String             @id @default(cuid())
-  orderNumber           String             @unique
-  customerId            String
-  conversationId        String             @unique
-  currency              String             @default("USD")
-  requiresQuote         Boolean            @default(true)
-  dueAt                 DateTime?
-  fulfillmentMethod     FulfillmentMethod?
-  fulfillmentStatus     FulfillmentStatus  @default(NOT_SCHEDULED)
-  deliveryAddress       String?
-  fulfillmentNote       String?
+  id                     String              @id @default(cuid())
+  orderNumber            String              @unique
+  customerId             String
+  conversationId         String              @unique
+  currency               String              @default("USD")
+  requiresQuote          Boolean             @default(true)
+  dueAt                  DateTime?
+  fulfillmentMethod      FulfillmentMethod?
+  fulfillmentStatus      FulfillmentStatus   @default(NOT_SCHEDULED)
+  deliveryAddress        String?
+  fulfillmentNote        String?
   requestedFulfillmentAt DateTime?
-  trackingNumber        String?
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
-  customer              User               @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Cascade)
-  conversation          Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  quotes                Quote[]
-  rosterEntries         RosterEntry[]
-  paymentSubmissions    PaymentSubmission[]
+  trackingNumber         String?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  customer               User                @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  conversation           Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  quotes                 Quote[]
+  rosterEntries          RosterEntry[]
+  paymentSubmissions     PaymentSubmission[]
 
   @@index([customerId, createdAt])
   @@index([dueAt, fulfillmentStatus])
 }
 
 model Quote {
-  id          String      @id @default(cuid())
+  id          String          @id @default(cuid())
   orderId     String
   revision    Int
-  status      QuoteStatus @default(SENT)
+  status      QuoteStatus     @default(SENT)
   currency    String
   note        String?
   createdById String
-  createdAt   DateTime    @default(now())
+  createdAt   DateTime        @default(now())
   acceptedAt  DateTime?
-  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  createdBy   User        @relation("QuoteCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  order       Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy   User            @relation("QuoteCreator", fields: [createdById], references: [id], onDelete: Restrict)
   items       QuoteLineItem[]
 
   @@unique([orderId, revision])
@@ -225,12 +226,12 @@ model Quote {
 }
 
 model QuoteLineItem {
-  id               String  @id @default(cuid())
-  quoteId          String
-  description      String
-  quantity         Int
-  unitAmountMinor  Int
-  quote            Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  id              String @id @default(cuid())
+  quoteId         String
+  description     String
+  quantity        Int
+  unitAmountMinor Int
+  quote           Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
 
   @@index([quoteId])
 }
@@ -250,26 +251,26 @@ model RosterEntry {
 }
 
 model PaymentSubmission {
-  id                  String             @id @default(cuid())
-  orderId             String
-  kind                WorkflowPaymentKind
-  amountMinor         Int
-  currency            String
-  paymentMethodLabel  String?
+  id                   String              @id @default(cuid())
+  orderId              String
+  kind                 WorkflowPaymentKind
+  amountMinor          Int
+  currency             String
+  paymentMethodLabel   String?
   transactionReference String?
-  note                String?
-  storageKey          String?
-  fileName            String?
-  mimeType            String?
-  status              PaymentProofStatus @default(PENDING)
-  adminNote           String?
-  submittedById       String
-  reviewedById        String?
-  createdAt           DateTime           @default(now())
-  reviewedAt          DateTime?
-  order               Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  submittedBy         User               @relation("PaymentProofSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
-  reviewedBy          User?              @relation("PaymentProofReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  note                 String?
+  storageKey           String?
+  fileName             String?
+  mimeType             String?
+  status               PaymentProofStatus  @default(PENDING)
+  adminNote            String?
+  submittedById        String
+  reviewedById         String?
+  createdAt            DateTime            @default(now())
+  reviewedAt           DateTime?
+  order                Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  submittedBy          User                @relation("PaymentProofSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy           User?               @relation("PaymentProofReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([orderId, createdAt])
   @@index([status, createdAt])

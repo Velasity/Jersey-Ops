@@ -1,8 +1,7 @@
 import { auth } from "@/auth";
 import { canAccessAdmin } from "@/lib/permissions";
+import { readPrivateFile } from "@/lib/private-files";
 import { prisma } from "@/lib/prisma";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 
 type RouteContext = { params: Promise<{ paymentId: string }> };
@@ -31,23 +30,17 @@ export async function GET(_request: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Receipt is unavailable." }, { status: 404 });
   }
 
-  try {
-    const bytes = await readFile(path.join(process.cwd(), "storage", "payment-proofs", submission.storageKey));
-    const filename = (submission.fileName || "payment-receipt").replace(/["\\\r\n]/g, "_");
-    return new Response(bytes, {
-      headers: {
-        "Content-Type": submission.mimeType,
-        "Content-Length": String(bytes.byteLength),
-        "Content-Disposition": `inline; filename="${filename}"`,
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "sandbox",
-      },
-    });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return NextResponse.json({ error: "Receipt file is missing." }, { status: 404 });
-    }
-    throw error;
-  }
+  const bytes = await readPrivateFile("payment-proofs", submission.storageKey);
+  if (!bytes) return NextResponse.json({ error: "Receipt file is missing." }, { status: 404 });
+  const filename = (submission.fileName || "payment-receipt").replace(/["\\\r\n]/g, "_");
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": submission.mimeType,
+      "Content-Length": String(bytes.byteLength),
+      "Content-Disposition": `inline; filename="${filename}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox",
+    },
+  });
 }

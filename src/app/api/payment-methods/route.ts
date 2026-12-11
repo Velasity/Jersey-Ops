@@ -3,8 +3,8 @@ import { canAccessAdmin } from "@/lib/permissions";
 import { paymentProviders, toPaymentMethodView } from "@/lib/payment-methods";
 import { prisma } from "@/lib/prisma";
 import { RoleName } from "@prisma/client";
+import { deletePrivateFile, savePrivateFile } from "@/lib/private-files";
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -110,10 +110,8 @@ export async function POST(request: Request) {
     qrMimeType = file.type;
   }
 
-  if (qrStorageKey && qrBytes) {
-    const storageDirectory = path.join(process.cwd(), "storage", "payment-methods");
-    await mkdir(storageDirectory, { recursive: true });
-    await writeFile(path.join(storageDirectory, qrStorageKey), qrBytes, { flag: "wx" });
+  if (qrStorageKey && qrBytes && qrMimeType) {
+    await savePrivateFile("payment-methods", qrStorageKey, qrBytes, qrMimeType);
   }
 
   try {
@@ -131,7 +129,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (qrStorageKey) {
       try {
-        await unlink(path.join(process.cwd(), "storage", "payment-methods", qrStorageKey));
+        await deletePrivateFile("payment-methods", qrStorageKey);
       } catch (cleanupError) {
         console.error("Failed to remove an unreferenced payment QR image.", cleanupError);
       }

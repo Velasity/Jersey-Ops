@@ -1,7 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { readPrivateFile } from "@/lib/private-files";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -27,8 +26,8 @@ export async function GET(_request: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Mockup not found." }, { status: 404 });
   }
 
-  const filePath = path.join(process.cwd(), "storage", "mockups", mockup.storageKey);
-  const file = await readFile(filePath);
+  const file = await readPrivateFile("mockups", mockup.storageKey);
+  if (!file) return NextResponse.json({ error: "Mockup file is missing." }, { status: 404 });
   return new NextResponse(file, {
     headers: {
       "Content-Type": mockup.mimeType,
