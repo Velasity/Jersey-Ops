@@ -1,0 +1,442 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  SUPER_ADMIN
+  ADMIN
+  STAFF
+  CUSTOMER
+}
+
+enum StaffDepartment {
+  DESIGN
+  PRINTING
+  PRESSING
+  CUTTING
+  SEWING
+  QUALITY_CONTROL
+  PACKAGING_DELIVERY
+}
+
+enum MockupStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REVISION_REQUESTED
+}
+
+enum ProductionStageName {
+  MOCKUP
+  PRINTING
+  PRESSING
+  CUTTING
+  SEWING
+  QUALITY_CHECK
+  PACKAGING_DELIVERY
+}
+
+enum ProductionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  ON_HOLD
+  NEEDS_ATTENTION
+}
+
+enum WorkflowPaymentKind {
+  DEPOSIT
+  BALANCE
+}
+
+enum WorkflowPaymentAction {
+  VERIFIED
+  REVOKED
+}
+
+enum QuoteStatus {
+  SENT
+  ACCEPTED
+  REJECTED
+  SUPERSEDED
+}
+
+enum PaymentProofStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum FulfillmentMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum FulfillmentStatus {
+  NOT_SCHEDULED
+  SCHEDULED
+  READY
+  IN_TRANSIT
+  COMPLETED
+}
+
+model User {
+  id                      String                 @id @default(cuid())
+  name                    String
+  email                   String                 @unique
+  passwordHash            String
+  emailVerified           DateTime?
+  image                   String?
+  role                    RoleName               @default(CUSTOMER)
+  active                  Boolean                @default(true)
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  customer                CustomerProfile?
+  staff                   StaffProfile?
+  notifications           Notification[]
+  activityLogs            ActivityLog[]
+  conversations           Conversation[]         @relation("ConversationCustomer")
+  messages                Message[]              @relation("MessageAuthor")
+  uploadedMockups         MockupVersion[]        @relation("MockupUploader")
+  reviewedMockups         MockupVersion[]        @relation("MockupReviewer")
+  updatedProductionStages ProductionStage[]      @relation("ProductionStageUpdater")
+  workflowUpdates         ProductionUpdate[]
+  workflowPayments        WorkflowPaymentEvent[]
+  orders                  Order[]                 @relation("OrderCustomer")
+  createdQuotes           Quote[]                 @relation("QuoteCreator")
+  submittedPayments       PaymentSubmission[]    @relation("PaymentProofSubmitter")
+  reviewedPayments        PaymentSubmission[]    @relation("PaymentProofReviewer")
+  assignedStages          ProductionStage[]      @relation("ProductionStageAssignee")
+  accounts                Account[]
+  sessions                Session[]
+
+  @@index([role])
+  @@index([active])
+}
+
+model Conversation {
+  id                String                 @id @default(cuid())
+  customerId        String
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  customer          User                   @relation("ConversationCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  order             Order?
+  messages          Message[]
+  mockups           MockupVersion[]
+  productionStages  ProductionStage[]
+  productionUpdates ProductionUpdate[]
+  paymentEvents     WorkflowPaymentEvent[]
+
+  @@index([updatedAt])
+}
+
+model ProductionStage {
+  id             String              @id @default(cuid())
+  conversationId String
+  stage          ProductionStageName
+  status         ProductionStatus    @default(PENDING)
+  updatedById    String?
+  assignedToId   String?
+  dueAt          DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  updatedBy      User?               @relation("ProductionStageUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  assignedTo     User?               @relation("ProductionStageAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@unique([conversationId, stage])
+  @@index([conversationId, status])
+}
+
+model ProductionUpdate {
+  id             String              @id @default(cuid())
+  conversationId String
+  stage          ProductionStageName
+  fromStatus     ProductionStatus?
+  toStatus       ProductionStatus
+  actorId        String
+  createdAt      DateTime            @default(now())
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actor          User                @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, createdAt])
+}
+
+model WorkflowPaymentEvent {
+  id             String                @id @default(cuid())
+  conversationId String
+  kind           WorkflowPaymentKind
+  action         WorkflowPaymentAction
+  note           String
+  actorId        String
+  createdAt      DateTime              @default(now())
+  conversation   Conversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  actor          User                  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([conversationId, kind, createdAt])
+}
+
+model Order {
+  id                    String             @id @default(cuid())
+  orderNumber           String             @unique
+  customerId            String
+  conversationId        String             @unique
+  currency              String             @default("USD")
+  requiresQuote         Boolean            @default(true)
+  dueAt                 DateTime?
+  fulfillmentMethod     FulfillmentMethod?
+  fulfillmentStatus     FulfillmentStatus  @default(NOT_SCHEDULED)
+  deliveryAddress       String?
+  fulfillmentNote       String?
+  requestedFulfillmentAt DateTime?
+  trackingNumber        String?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  customer              User               @relation("OrderCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  conversation          Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  quotes                Quote[]
+  rosterEntries         RosterEntry[]
+  paymentSubmissions    PaymentSubmission[]
+
+  @@index([customerId, createdAt])
+  @@index([dueAt, fulfillmentStatus])
+}
+
+model Quote {
+  id          String      @id @default(cuid())
+  orderId     String
+  revision    Int
+  status      QuoteStatus @default(SENT)
+  currency    String
+  note        String?
+  createdById String
+  createdAt   DateTime    @default(now())
+  acceptedAt  DateTime?
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy   User        @relation("QuoteCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  items       QuoteLineItem[]
+
+  @@unique([orderId, revision])
+  @@index([orderId, status, createdAt])
+}
+
+model QuoteLineItem {
+  id               String  @id @default(cuid())
+  quoteId          String
+  description      String
+  quantity         Int
+  unitAmountMinor  Int
+  quote            Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+}
+
+model RosterEntry {
+  id           String   @id @default(cuid())
+  orderId      String
+  playerName   String
+  jerseyNumber String
+  size         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, jerseyNumber])
+  @@index([orderId, playerName])
+}
+
+model PaymentSubmission {
+  id                  String             @id @default(cuid())
+  orderId             String
+  kind                WorkflowPaymentKind
+  amountMinor         Int
+  currency            String
+  paymentMethodLabel  String?
+  transactionReference String?
+  note                String?
+  storageKey          String?
+  fileName            String?
+  mimeType            String?
+  status              PaymentProofStatus @default(PENDING)
+  adminNote           String?
+  submittedById       String
+  reviewedById        String?
+  createdAt           DateTime           @default(now())
+  reviewedAt          DateTime?
+  order               Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  submittedBy         User               @relation("PaymentProofSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  reviewedBy          User?              @relation("PaymentProofReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Message {
+  id              String         @id @default(cuid())
+  conversationId  String
+  authorId        String
+  body            String
+  mockupVersionId String?        @unique
+  createdAt       DateTime       @default(now())
+  conversation    Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author          User           @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  mockupVersion   MockupVersion? @relation(fields: [mockupVersionId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([authorId])
+}
+
+model MockupVersion {
+  id             String       @id @default(cuid())
+  conversationId String
+  version        Int
+  storageKey     String       @unique
+  fileName       String
+  mimeType       String
+  status         MockupStatus @default(PENDING_APPROVAL)
+  uploadedById   String
+  reviewedById   String?
+  reviewNote     String?
+  createdAt      DateTime     @default(now())
+  reviewedAt     DateTime?
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  uploadedBy     User         @relation("MockupUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  reviewedBy     User?        @relation("MockupReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  message        Message?
+
+  @@unique([conversationId, version])
+  @@index([conversationId, createdAt])
+  @@index([status])
+}
+
+model CustomerProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  phone     String?
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Department {
+  id        String          @id @default(cuid())
+  name      StaffDepartment @unique
+  label     String
+  createdAt DateTime        @default(now())
+  staff     StaffProfile[]
+}
+
+model StaffProfile {
+  id           String     @id @default(cuid())
+  userId       String     @unique
+  departmentId String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department   Department @relation(fields: [departmentId], references: [id])
+
+  @@index([departmentId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  href      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model BusinessSettings {
+  id                  String   @id @default("business")
+  name                String   @default("Jersey Ops")
+  logoUrl             String?
+  primaryColor        String   @default("#f97316")
+  secondaryColor      String   @default("#111827")
+  email               String?
+  phone               String?
+  address             String?
+  zelleQrUrl          String?
+  venmoQrUrl          String?
+  paymentInstructions String?
+  smtpHost            String?
+  smtpPort            Int?
+  smtpUser            String?
+  smtpPassword        String?
+  updatedAt           DateTime @updatedAt
+}
+
+model PaymentMethod {
+  id           String   @id @default(cuid())
+  provider     String
+  accountName  String?
+  paymentUrl   String?
+  qrStorageKey String?  @unique
+  qrFileName   String?
+  qrMimeType   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
