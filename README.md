@@ -28,7 +28,7 @@ The customer, staff, and admin portals include a light/dark theme selector. The 
 1. Install Node.js LTS, npm, Git, and VS Code.
 2. Open this folder in VS Code.
 3. Copy `.env.example` to `.env`.
-4. Set `DATABASE_URL` to a pooled PostgreSQL connection string, `DIRECT_URL` to a direct connection string, and `AUTH_SECRET` to a long random value.
+4. Set `DATABASE_URL` to a direct PostgreSQL connection string, `DATABASE_URL_POOLED` to a pooled connection string, and `AUTH_SECRET` to a long random value. For local PostgreSQL, the same URL can be used for both.
 5. Install dependencies:
    ```powershell
    npm install
@@ -118,15 +118,14 @@ npm run build
 The production database is PostgreSQL. Vercel builds run `prisma migrate deploy` before building the app. Existing local SQLite data is not automatically transferred; create a fresh database for the demo and use synthetic data only.
 
 1. Import this GitHub repository into Vercel.
-2. Create a Neon database on its Free plan and connect the project. Set `DATABASE_URL` to Neon’s pooled connection string and `DIRECT_URL` to its direct connection string. Confirm the Neon project is on the Free plan; it does not require a credit card.
+2. Add the **Prisma Postgres** integration on its Free plan. It supplies `DATABASE_URL` (direct, used for migrations) and `DATABASE_URL_POOLED` (pooled, used by the app). The Free plan requires no credit card, is capped at $0, and includes 200,000 operations and 2 GB; queries stop at the free limit rather than incurring overage billing.
 3. Create a **private** Vercel Blob store and connect it to the project’s Production and Preview environments. Vercel manages the Blob credentials through OIDC. Hobby Blob usage is free within its included limits; if the limits are exceeded, Blob access is paused until the next usage period rather than billed.
 4. Add these Vercel environment variables:
    - `AUTH_SECRET`: generate a strong random secret (for example, `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`).
    - `AUTH_TRUST_HOST`: `true`.
    - `DEMO_MODE`: `true` to display the synthetic-data notice and disable data-changing requests.
-   - `DATABASE_URL` and `DIRECT_URL`: the Neon pooled and direct connection strings.
    - `ADMIN_BOOTSTRAP_NAME`, `ADMIN_BOOTSTRAP_EMAIL`, and `ADMIN_BOOTSTRAP_PASSWORD`: one-time super-admin bootstrap credentials. Keep these out of the repository.
 5. After setting the bootstrap variables, run `npx vercel env run -e production -- npm run prisma:seed` from the linked project directory to initialize departments, settings, and the super-admin account. The seed also creates a synthetic sample-customer account (`sample.customer@jerseyops.local` / `SampleCustomer2026!`); do not use that account for real customer data.
-6. Redeploy after environment changes. Confirm the production deployment is using the intended Neon region and the private Blob store.
+6. Redeploy after environment changes. Confirm the production deployment is using the intended database region and the private Blob store.
 
 This deployment is for a synthetic-data demo only. Keep `DEMO_MODE=true`. Privacy/terms, verified email, retention/deletion, and access-request workflows have not been implemented; do not enter real customer information or payment receipts.
