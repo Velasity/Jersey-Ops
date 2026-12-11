@@ -4,6 +4,25 @@ A self-hosted custom jersey order and production management platform built with 
 
 The customer, staff, and admin portals include a light/dark theme selector. The choice is saved in browser storage and follows the operating-system preference until changed.
 
+## Feature highlights
+
+- Manage multiple customer orders, itemized quotes, currencies, and player rosters with CSV import.
+- Share design conversations, mockup revisions, and customer approval in one place.
+- Track all seven production stages, assign staff, and follow due dates and notifications.
+- Enforce verified 50% deposits before printing and full payment before fulfillment.
+- Review payment receipts and manage Zelle, Venmo, GCash, and Maya instructions.
+- Coordinate pickup or delivery, with separate customer, staff, and admin workspaces.
+
+## Screenshots
+
+### Homepage
+
+![Jersey Ops homepage with jersey preview, production status, and feature highlights](docs/screenshots/homepage.png)
+
+### Production workflow
+
+![How It Works page intro to the seven-stage production journey](docs/screenshots/how-it-works.png)
+
 ## Windows 11 setup
 
 1. Install Node.js LTS, npm, Git, and VS Code.
